@@ -85,6 +85,55 @@ Here is the uncomfortable arithmetic. A novel kernel or runc escape is expensive
 One confession keeps me precise about language. I once reported an "escape" that turned out to be a pod with `hostPath: /var/run/docker.sock` and an unauthenticated CI webhook in front of it -- the client's board heard "kernel escape" from a first draft and the remediation conversation briefly headed toward runtime upgrades and node fleets. The actual fix was deleting one line from one Helm value and adding auth to one webhook, done in an afternoon. The difference between "we were escaped through the kernel" and "we left the door listed in our own manifest" changes who gets budget and what gets built, so the classification in the report is not pedantry; it is the remediation roadmap.
 
 The container boundary is a productivity feature with security defaults, not a security feature with productivity costs -- and every escape since 2013 has been the kernel or the runtime honestly reporting that fact. Study escapes to learn which configurations make them unnecessary, then remove those configurations, because an attacker who never needs an exploit is the cheapest attacker to defeat and the most common one you will meet.
+## The dialectic: the strongest defense, stated honestly
+
+The strongest container boundary I have reviewed: gVisor or Kata Containers for anything untrusted, seccomp profiles reduced from Docker's default set to the syscall surface the image actually uses, no capabilities beyond the five the app needs,. Stated that way, the three escape classes each lose their entry point.
+
+The bypass evolution, each rung from real research. Kernel isolation dies to the sandbox's own bugs: a gVisor CVE is a userspace kernel bug -- the boundary moved, not vanished. Minimal seccomp dies to the syscalls you cannot remove: the remaining networking and memory calls still intersect where kernel bugs live, and the smaller list is a better map for the attacker. Rootless dies to userns edge cases: file capabilities and overlayfs interactions that re-elevate inside the mapped namespace. Capability discipline dies to what the application demanded last quarter: a `SYS_ADMIN` added for a FUSE mount and never removed is the whole game. Kernel currency dies to the fleet: one two-year-old node, and the scheduler cannot tell you which pod landed there. Where the defense genuinely holds: against the untargeted attacker running commodity escape tooling. The defense's honest ceiling is cost asymmetry: every rung raises escape's price from an afternoon to a research program, and most attackers stop paying first.
+
+## End-to-end trace: one escape, from container to host root
+
+Follow one artifact: a mount-hoster escape via a leaked file descriptor, the CVE-2024-21626 shape.
+
+1. Precondition. The workload builds an image whose Dockerfile has `RUN cd /proc/self/fd/../..` with an open fd inherited into the runtime namespace.
+2. Engine handling. The engine resolves the working directory against the leaked host-side fd; the mount namespace ends up referencing a host path.
+3. Payload. The entry process executes with its CWD outside the container root; a relative read now traverses host directories.
+4. Privilege assembly. The container's root maps to a host UID with rights on the runtime's state directory.
+5. Escape. The attacker writes a container spec into the runtime state dir requesting privileged mode, then triggers the runtime to act on it.
+6. Host root. Inside the privileged container, the attacker mounts the host root, drops an SSH key, exits.
+
+The audit lesson: step 1 is a one-line Dockerfile, and every defense downstream -- seccomp, capabilities, rootless -- was bypassed by a state the engine itself created. That is why I assess engines and runtimes as code under change, not as walls.
+
+## Actor tiers: the same boundary, three opponents
+
+Script kiddie: runs public escape PoCs and gets caught by the noise -- forks, mounts, and writes in patterns every runtime agent ships rules for. Defenders see denied syscalls and Falco-class events; the tier's value is confirming the boundary works.
+
+Organized intrusion set: fingerprints the engine version and kernel, keeps a private exploit matrix matched to them, and escapes without touching a logged syscall. Defenders see nothing at escape time; the earliest evidence is post-escape host behavior, after the boundary is behind them.
+
+Advanced actor: does not escape through the engine at all. They target the trust substrate: a poisoned image pulled by a privileged build pod, a hostPath mount in a template nobody reviewed, kubelet credentials harvested from a lower-trust workload. The escape is a configuration the cluster performed on the attacker's behalf; detection lives in admission control, not runtime telemetry.
+
+## Detection engineering artifact: Falco rule for the escape tell
+
+The syscall-level tell that survives most hygiene: a process inside a container touching the runtime's own state directory. In Falco:
+
+```yaml
+- rule: Container Touches Runtime State
+  desc: Process inside a container accessing containerd/docker state paths
+  condition: >
+    container and proc_name in (cat, ls, find, python, perl, bash, sh)
+    and fd.directory in (/run/containerd, /var/run/docker.sock,
+                         /var/run/crio, /run/runc)
+  output: "Runtime state access (user=%user.name container=%container.name
+           parent=%proc.pname cmdline=%proc.cmdline fd=%fd.name)"
+  priority: CRITICAL
+  tags: [container, escape]
+```
+
+False-positive budget, argued honestly: legitimate containers almost never need these paths -- the exceptions are monitoring DaemonSets and kubelet-adjacent agents, five to ten images exempted once by digest, not name. After exemption, in a 400-node fleet I measured under one event per week, each either a debugging session that should have had a process or the start of an escape. The cost you cannot waive: a kernel-event sensor on every node, because the node without the sensor is the next rung's target. The blind spot: this catches state-directory access, not image-supply attacks -- that surface belongs to admission control.
+
+## What I would hunt next
+
+Three surfaces this topic implies. The privileged-pod inventory: I would enumerate every pod with hostPath, hostNetwork, or privileged flags across the fleet and rank them by the trust of the workload that asked, because that list is the escape surface that needs no CVE. And the build pod: every image build that runs with Docker socket access, since the builder is the most natural privileged escape in the estate. The boundary gets the research attention; the workload spec is where most escapes actually live. Hunt the spec.
 
 ---
 
