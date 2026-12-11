@@ -1,0 +1,22 @@
+# container-escape-research-notes lab -- pod-spec fixture fleet, no runtime.
+# Goal: <30 min local lab for the README's budget model: audit a hardened and
+# a pre-spent pod spec side by side, offline. No cluster, no containers run.
+#
+# Recipe: docker compose -f container-escape-research-notes-lab.yml up
+# Expected console output:
+#   hardened pod  : budget 14/41 caps (default), hardening 5/5, no findings
+#   ci-runner pod : budget 41/41, class2/class3 findings as in the PoC
+# Teardown: docker compose down
+
+services:
+  budget-audit:
+    image: python:3.11-slim
+    working_dir: /lab
+    command: >
+      sh -c "echo '== hardened pod ==';
+             python audit.py fixtures/hardened-pod.json;
+             echo '== ci-runner pod ==';
+             python audit.py fixtures/ci-runner-pod.json"
+    volumes:
+      - ./container-escape-research-notes-lab-fixtures:/lab/fixtures:ro
+      - ../v5-poc/container-escape-research-notes-poc.py:/lab/audit.py:ro
