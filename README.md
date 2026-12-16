@@ -156,13 +156,13 @@ Expected output: the fixture CI-runner pod is the pre-spent budget -- every find
 
 **Hasan Adibara** -- Pentest Team Lead (MTN Irancell), Red Team Operations, Web & Network Penetration Testing. PTES / OWASP / MITRE ATT&CK.
 
-## The senior layer
+## Where this gets hard
 
-### Where it breaks at scale
+### At fleet size
 CVE-chasing escape techniques have short shelf lives; the senior surface is *misconfiguration-class escapes* — privileged pods, hostPath mounts, the docker socket, and the capability set that made no one flinch — because these survive every patch cycle and outnumber kernel bugs ten to one in real estates. At scale you inventory the misconfiguration surface first; the kernel CVE is the rare bonus.
 
-### The advanced variant
+### Past the playbook
 Two disciplines past the catalog: *escape-path economics* (each escape priced by its preconditions and its telemetry — a runc CVE is loud and patched; a mounted docker socket is silent and eternal; the senior operator prefers the quiet path), and *post-escape value* (what the host actually grants: the node's cloud role, the etcd endpoint, the other tenants on the node — an escape without a next step is a demo, not an attack path). The advanced report pairs every viable escape with the specific admission policy or runtime setting that forecloses it, verified by re-running the escape against the fix.
 
-### The hand-off
+### Related notes
 The workload-side review is `kubernetes-rbac-playbook`; the baseline that should have prevented each path is `docker-k8s-security-baseline`; the node's cloud-role continuation is `aws-security-review-notes` / `azure-security-review-notes`.
