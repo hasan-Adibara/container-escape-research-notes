@@ -37,7 +37,7 @@ The Docker socket mounted into a container ("for CI") or a kubelet on 10250 with
 
 Any process that can talk to the container runtime API can start a new container with the host root filesystem mounted, which is escape via the API rather than around it. The same logic applies to containerd's socket and to the Kubernetes API when a service account can create pods in a node-tolerant way.
 
-## The operator's decision path
+## Decision points
 
 Fork one, on landing in a container during an engagement: enumerate the budget or try the socket first. The tempting move is the socket check, because `ls /var/run/docker.sock` is instant and success is a finished engagement. Wrong order -- a failed socket probe tells you almost nothing, while two minutes reading `/proc/self/status` (CapEff), `/proc/self/mountinfo` (hostPath leaks), and `capsh --print` maps the whole budget and tells you *which* escape class is even reachable. Enumeration first, exploitation second; the enumeration also becomes the report's evidence.
 
@@ -84,13 +84,13 @@ One confession keeps me precise about language. I once reported an "escape" that
 
 The container boundary is a productivity feature with security defaults, not a security feature with productivity costs -- and every escape since 2013 has been the kernel or the runtime honestly reporting that fact. Study escapes to learn which configurations make them unnecessary, then remove those configurations, because an attacker who never needs an exploit is the cheapest attacker to defeat and the most common one you will meet.
 
-## The dialectic: the strongest defense, stated honestly
+## The counterargument: the strongest defense, stated honestly
 
 The strongest container boundary I have reviewed: gVisor or Kata Containers for anything untrusted, seccomp profiles reduced from Docker's default set to the syscall surface the image actually uses, no capabilities beyond the five the app needs. Stated that way, the three escape classes each lose their entry point.
 
 The bypass evolution, each rung from real research. Kernel isolation dies to the sandbox's own bugs: a gVisor CVE is a userspace kernel bug -- the boundary moved, not vanished. Minimal seccomp dies to the syscalls you cannot remove: the remaining networking and memory calls still intersect where kernel bugs live. Rootless dies to userns edge cases: file capabilities and overlayfs interactions that re-elevate inside the mapped namespace. Capability discipline dies to what the application demanded last quarter: a `SYS_ADMIN` added for a FUSE mount and never removed is the whole game. Kernel currency dies to the fleet: one two-year-old node, and the scheduler cannot tell you which pod landed there. Where the defense genuinely holds: against the untargeted attacker running commodity escape tooling. Every rung raises escape's price from an afternoon to a research program, and most attackers stop paying first.
 
-## End-to-end trace: one escape, from container to host root
+## One run, start to finish: one escape, from container to host root
 
 Follow one artifact: a mount-hoster escape via a leaked file descriptor, the CVE-2024-21626 shape.
 
